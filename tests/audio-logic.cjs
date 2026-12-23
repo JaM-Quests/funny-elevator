@@ -1,0 +1,11 @@
+const vm=require('vm'),fs=require('fs'),assert=require('assert');const src=fs.readFileSync('dist/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const mockCtx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})},{get(t,k){return t[k]||(()=>{})}});
+let starts=[];const param=()=>({value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}});class FakeAudio{constructor(){this.currentTime=10;this.state='running';this.destination={}}createGain(){return{gain:param(),connect(){return this}}}createOscillator(){return{frequency:param(),connect(){return this},start(t){if(t!==undefined)starts.push(t)},stop(){}}}}
+const els={};const make=()=>({style:{},classList:{add(){},remove(){}},addEventListener(){},getContext:()=>mockCtx});const document={getElementById:id=>els[id]||(els[id]=make()),createElement:make,querySelectorAll:()=>[],addEventListener(){}};let timers=[];const sb={document,window:{addEventListener(){},AudioContext:FakeAudio},requestAnimationFrame(){},setTimeout:f=>{timers.push(f);return timers.length},clearTimeout(){},console};vm.createContext(sb);vm.runInContext(src,sb);const run=code=>vm.runInContext(code,sb);
+run("audioStart();state='playing';reset(2)");
+let titles=[];for(let i=0;i<10;i++){let before=starts.length;run("state='playing';catchPlayer()");titles.push(els.heading.textContent);assert.equal(run('state'),'caught');assert.equal(els.replaySound.hidden,false);assert(starts.length-before>=4,'catch sound has at least 4 scheduled notes')}
+assert.equal(new Set(titles).size,10);let previous=titles.at(-1);run("state='playing';catchPlayer()");assert.notEqual(els.heading.textContent,previous);
+let before=starts.length;run('playCatch(catchEffects[lastCatch])');assert(starts.length>before);
+run('muted=true;playCatch(catchEffects[lastCatch])');let count=starts.length;run('playCatch(catchEffects[lastCatch])');assert.equal(starts.length,count);
+run('advanceCatch()');assert.equal(run('state'),'travel');assert.equal(els.overlay.hidden,true);
+console.log('10 unique comic effects, replay, mute and advance to next floor: OK');console.log(titles.join(' | '));

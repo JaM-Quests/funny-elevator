@@ -1,0 +1,16 @@
+const vm=require('vm'),fs=require('fs'),assert=require('assert');
+const src=fs.readFileSync('dist/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const mockCtx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})},{get(t,k){return t[k]||(()=>{})}});
+const elements={},make=()=>({style:{},listeners:{},classList:{add(){},remove(){}},addEventListener(name,fn){this.listeners[name]=fn},getContext:()=>mockCtx,setPointerCapture(){}});
+const buttons=['w','a','s','d','ArrowLeft','ArrowRight'].map(key=>Object.assign(make(),{dataset:{key}}));
+const document={getElementById:id=>elements[id]||(elements[id]=make()),createElement:make,querySelectorAll:()=>buttons,addEventListener(){}};
+const sb={document,window:{addEventListener(){}},requestAnimationFrame(){},setTimeout(){},clearTimeout(){},console};vm.createContext(sb);vm.runInContext(src,sb);
+const run=code=>vm.runInContext(code,sb);
+const evt=(overrides={})=>({pointerId:1,pointerType:'touch',clientX:100,button:0,cancelable:true,preventDefault(){},stopPropagation(){},...overrides});
+run("reset(0);state='playing'");
+const a=run('p.a');
+elements.look.listeners.pointerdown(evt());elements.look.listeners.pointermove(evt({clientX:200}));assert.equal(run('p.a'),a);assert.equal(run('drag'),null);
+const r=buttons[5],l=buttons[4];r.listeners.pointerdown(evt());assert(run('p.a')>a);const tapped=run('p.a');run('update(.1)');assert(run('p.a')>tapped);r.listeners.pointerup(evt());const stopped=run('p.a');run('update(.1)');assert.equal(run('p.a'),stopped);
+l.listeners.pointerdown(evt());assert(run('p.a')<stopped);l.listeners.pointercancel(evt());assert.equal(run('keys.ArrowLeft'),false);
+const before=run('p.a');elements.look.listeners.pointerdown(evt({pointerType:'mouse'}));elements.look.listeners.pointermove(evt({pointerType:'mouse',clientX:150}));assert(run('p.a')>before);elements.look.listeners.pointerup(evt({pointerType:'mouse'}));assert.equal(run('drag'),null);
+console.log('Touch drag disabled; tap, hold and cancel camera buttons; mouse drag: OK');
